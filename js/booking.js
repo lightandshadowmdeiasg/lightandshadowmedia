@@ -260,6 +260,50 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==========================================================
   // DATE SELECTOR (multi-date events)
   // ==========================================================
+  // Loading feedback while switching dates
+  (function injectLoadingStyles(){
+    if (document.getElementById('dateLoadingStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'dateLoadingStyles';
+    st.textContent = `
+      @keyframes lsmSpin{to{transform:rotate(360deg)}}
+      .seat-map-container.is-date-loading{position:relative}
+      .seat-loading-overlay{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:60px;gap:14px;background:rgba(8,8,10,.78);backdrop-filter:blur(2px);border-radius:inherit;color:#e6c45a;font-weight:600;letter-spacing:.03em;font-size:.95rem;text-align:center}
+      .seat-loading-overlay .spin{width:42px;height:42px;border:3px solid rgba(201,162,39,.25);border-top-color:#c9a227;border-radius:50%;animation:lsmSpin .8s linear infinite}
+      .date-pick-btn.is-loading{opacity:.85;pointer-events:none}
+      .date-pick-btn.is-loading::before{content:'';display:inline-block;width:11px;height:11px;margin-right:7px;vertical-align:-1px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:lsmSpin .7s linear infinite}
+      #dateSelector.is-busy .date-pick-btn{pointer-events:none}
+    `;
+    document.head.appendChild(st);
+  })();
+
+  function showDateToast(text) {
+    let t = document.getElementById('dateToast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'dateToast';
+      t.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);z-index:9999;background:#c9a227;color:#111;font-weight:700;font-size:.9rem;padding:11px 20px;border-radius:999px;box-shadow:0 8px 28px rgba(0,0,0,.5);opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:90vw;text-align:center';
+      document.body.appendChild(t);
+    }
+    t.textContent = text;
+    requestAnimationFrame(() => { t.style.opacity = '1'; t.style.transform = 'translateX(-50%) translateY(0)'; });
+    clearTimeout(t._h);
+    t._h = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translateX(-50%) translateY(20px)'; }, 2600);
+  }
+
+  function setSeatLoading(on, label) {
+    const box = seatGrid.closest('.seat-map-container') || seatGrid.parentNode;
+    let ov = box.querySelector('.seat-loading-overlay');
+    if (on) {
+      box.classList.add('is-date-loading');
+      if (!ov) { ov = document.createElement('div'); ov.className = 'seat-loading-overlay'; box.appendChild(ov); }
+      ov.innerHTML = `<div class="spin"></div><div>Loading seats for ${label}…</div>`;
+    } else {
+      if (ov) ov.remove();
+      box.classList.remove('is-date-loading');
+    }
+  }
+
   function clearSelectionUI() {
     selectedSeats = new Set();
     if (selectedSeatsInput) selectedSeatsInput.value = '';
@@ -299,7 +343,19 @@ document.addEventListener('DOMContentLoaded', () => {
           b.style.color       = on ? '#111' : '#ddd';
         });
         clearSelectionUI();
-        loadBookedSeats();   // reloads seats for this date and rebuilds the map
+        const label = formatDateLabel(d);
+        btn.classList.add('is-loading');
+        wrap.classList.add('is-busy');
+        setSeatLoading(true, label);
+        const minShow = new Promise(r => setTimeout(r, 500));
+        Promise.all([loadBookedSeats(), minShow])   // reloads seats for this date
+          .catch(() => {})
+          .finally(() => {
+            btn.classList.remove('is-loading');
+            wrap.classList.remove('is-busy');
+            setSeatLoading(false);
+            showDateToast(`✓ Now showing seats for ${label}`);
+          });
       });
       wrap.appendChild(btn);
     });
@@ -419,7 +475,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function loadBookedSeats() {
     const dateParam = selectedSessionDate ? `&date=${encodeURIComponent(selectedSessionDate)}` : '';
     const url = `${WORKER_URL}?eventId=${encodeURIComponent(eventId)}${dateParam}&_=${Date.now()}`;
-    fetch(url, { cache: 'no-store' })
+    return fetch(url, { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {
         if (Array.isArray(data.bookedSeats)) {
