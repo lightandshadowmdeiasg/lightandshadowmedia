@@ -293,6 +293,9 @@
       <div class="form-group" style="margin-bottom:16px;"><label>Seat Map Layout</label><input id="f_seatmap" list="seatmapOptions" placeholder="blank = default · e.g. kreta" autocomplete="off">
         <datalist id="seatmapOptions"><option value="">Default</option><option value="kreta">Kreta Ayer</option></datalist>
       </div>
+      <div class="form-group" style="margin-bottom:16px;"><label>Show Dates (multi-date)</label><input id="f_dates" placeholder="blank = single date · e.g. 2026-11-21, 2026-11-22" autocomplete="off">
+        <small style="color:#888;">Two or more dates, comma-separated. Each date gets its own separate seat availability. Leave blank for a single-date event.</small>
+      </div>
       <div class="form-actions">
         <button class="btn-save" onclick="addEvent()">Save Event</button>
         <button class="btn-cancel-form" onclick="toggleAddForm()">Cancel</button>
@@ -321,6 +324,9 @@
       <div class="form-group" style="margin-bottom:16px;"><label>Description</label><textarea id="ef_desc"></textarea></div>
       <div class="form-group" style="margin-bottom:16px;"><label>Announcement</label><input id="ef_announcement" placeholder="e.g. Early bird: 20% off until 30 Apr" autocomplete="off"></div>
       <div class="form-group" style="margin-bottom:16px;"><label>Seat Map Layout</label><input id="ef_seatmap" list="seatmapOptions" placeholder="blank = default · e.g. kreta" autocomplete="off"></div>
+      <div class="form-group" style="margin-bottom:16px;"><label>Show Dates (multi-date)</label><input id="ef_dates" placeholder="blank = single date · e.g. 2026-11-21, 2026-11-22" autocomplete="off">
+        <small style="color:#888;">Two or more dates, comma-separated. Each date gets its own separate seat availability.</small>
+      </div>
       <div class="form-actions">
         <button class="btn-save" onclick="saveEdit()">Save Changes</button>
         <button class="btn-cancel-form" onclick="cancelEdit()">Cancel</button>
@@ -566,6 +572,7 @@ function renderBookings(list){
           <div class="bk-name">${esc(b.name)}</div>
           <div class="bk-contact">${esc(b.email)} &middot; ${esc(b.phone)}</div>
           <div class="bk-seats">${seats.map(s=>`<span class="seat-chip">${esc(s)}</span>`).join('')}</div>
+          ${b.sessionDate?`<div class="bk-date" style="margin-top:3px;color:#c9a227;font-size:.8rem;font-weight:600;">&#128197; ${esc(b.sessionDate)}</div>`:''}
           <div class="bk-ref">${esc(b.ref)}</div>
         </div>
         <div class="bk-meta">
@@ -663,6 +670,7 @@ function openEdit(id){
   document.getElementById('ef_desc').value         = ev['Description']    ||'';
   document.getElementById('ef_announcement').value = ev['Announcement']  ||'';
   document.getElementById('ef_seatmap').value      = ev['Seatmap']       ||'';
+  document.getElementById('ef_dates').value        = ev['Dates']         ||'';
   document.getElementById('editEventForm').classList.add('open');
   document.getElementById('addEventForm').classList.remove('open');
   document.getElementById('editEventForm').scrollIntoView({behavior:'smooth',block:'start'});
@@ -686,7 +694,8 @@ async function addEvent(){
     videoUrl:      document.getElementById('f_video').value.trim(),
     description:   document.getElementById('f_desc').value.trim(),
     announcement:  document.getElementById('f_announcement').value.trim(),
-    seatmap:       document.getElementById('f_seatmap').value.trim()
+    seatmap:       document.getElementById('f_seatmap').value.trim(),
+    dates:         document.getElementById('f_dates').value.trim()
   };
 
   try{
@@ -712,7 +721,8 @@ async function saveEdit(){
     videoUrl:    document.getElementById('ef_video').value.trim(),
     description:  document.getElementById('ef_desc').value.trim(),
     announcement: document.getElementById('ef_announcement').value.trim(),
-    seatmap:      document.getElementById('ef_seatmap').value.trim()
+    seatmap:      document.getElementById('ef_seatmap').value.trim(),
+    dates:        document.getElementById('ef_dates').value.trim()
   };
   try{
     const res  = await fetch(WORKER+'/admin-events',{method:'PATCH',headers:{'Content-Type':'application/json','X-Admin-Token':token},body:JSON.stringify(payload)});
