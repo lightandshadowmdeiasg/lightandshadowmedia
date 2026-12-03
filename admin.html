@@ -120,6 +120,17 @@
     .form-section:first-child{margin-top:0}
     .form-hint{font-size:.7rem;color:var(--muted);margin-top:2px;line-height:1.4}
     .form-group.full{grid-column:1/-1}
+    .date-mode{display:inline-flex;background:var(--dark3);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:3px;gap:3px;width:fit-content}
+    .dm-opt{cursor:pointer;text-transform:none!important;letter-spacing:0!important;font-size:.85rem!important}
+    .dm-opt input{display:none}
+    .dm-opt span{display:block;padding:7px 16px;border-radius:6px;color:var(--muted);font-weight:600}
+    .dm-opt input:checked+span{background:var(--gold);color:#111}
+    .md-list{display:flex;flex-wrap:wrap;gap:8px}
+    .md-row{display:flex;align-items:center;gap:6px;background:var(--dark3);border:1px solid rgba(255,255,255,.1);border-radius:7px;padding:4px 6px 4px 10px}
+    .md-row .md-num{font-size:.72rem;color:var(--gold);font-weight:700}
+    .md-row input{border:none!important;background:transparent!important;padding:5px 4px!important}
+    .md-row button{background:none;border:none;color:#f87171;cursor:pointer;font-size:1rem;padding:0 4px}
+    .btn-add-date{margin-top:8px;width:fit-content;background:transparent;border:1px dashed rgba(201,162,39,.5);color:var(--gold);border-radius:7px;padding:7px 14px;font-size:.8rem;font-weight:600;cursor:pointer}
     .form-actions{display:flex;gap:8px}
     .btn-save{padding:10px 24px;background:var(--gold);color:#000;border:none;border-radius:7px;font-size:.85rem;font-weight:700;cursor:pointer}
     .btn-save:hover{background:#a07d1a}
@@ -282,9 +293,17 @@
         </div>
 
         <div class="form-section">Schedule</div>
-        <div class="form-group"><label>Primary Date</label><input id="f_date" type="date"></div>
-        <div class="form-group full"><label>Show Dates (multi-date)</label><input id="f_dates" placeholder="blank = single date · e.g. 2026-11-21, 2026-11-22" autocomplete="off">
-          <span class="form-hint">Leave blank for a single-date event. For 2+ nights, enter each date comma-separated — customers pick the day and each date keeps its own seat availability.</span>
+        <div class="form-group full"><label>Event Dates</label>
+          <div class="date-mode">
+            <label class="dm-opt"><input type="radio" name="f_dm" value="single" checked onchange="setDateMode('f','single')"><span>Single date</span></label>
+            <label class="dm-opt"><input type="radio" name="f_dm" value="multi" onchange="setDateMode('f','multi')"><span>Multiple dates</span></label>
+          </div>
+        </div>
+        <div class="form-group" id="f_single_wrap"><label>Date</label><input id="f_date" type="date"></div>
+        <div class="form-group full" id="f_multi_wrap" style="display:none"><label>Show Dates</label>
+          <div class="md-list" id="f_md_list"></div>
+          <button type="button" class="btn-add-date" onclick="addDateRow('f')">+ Add another date</button>
+          <span class="form-hint">Each date has its own seats. Customers choose the date on the booking page.</span>
         </div>
 
         <div class="form-section">Venue &amp; Tickets</div>
@@ -325,9 +344,17 @@
         </div>
 
         <div class="form-section">Schedule</div>
-        <div class="form-group"><label>Primary Date</label><input id="ef_date" type="date"></div>
-        <div class="form-group full"><label>Show Dates (multi-date)</label><input id="ef_dates" placeholder="blank = single date · e.g. 2026-11-21, 2026-11-22" autocomplete="off">
-          <span class="form-hint">Leave blank for a single-date event. For 2+ nights, enter each date comma-separated — customers pick the day and each date keeps its own seat availability.</span>
+        <div class="form-group full"><label>Event Dates</label>
+          <div class="date-mode">
+            <label class="dm-opt"><input type="radio" name="ef_dm" value="single" checked onchange="setDateMode('ef','single')"><span>Single date</span></label>
+            <label class="dm-opt"><input type="radio" name="ef_dm" value="multi" onchange="setDateMode('ef','multi')"><span>Multiple dates</span></label>
+          </div>
+        </div>
+        <div class="form-group" id="ef_single_wrap"><label>Date</label><input id="ef_date" type="date"></div>
+        <div class="form-group full" id="ef_multi_wrap" style="display:none"><label>Show Dates</label>
+          <div class="md-list" id="ef_md_list"></div>
+          <button type="button" class="btn-add-date" onclick="addDateRow('ef')">+ Add another date</button>
+          <span class="form-hint">Each date has its own seats. Customers choose the date on the booking page.</span>
         </div>
 
         <div class="form-section">Venue &amp; Tickets</div>
@@ -675,13 +702,53 @@ function cancelEdit(){
   document.getElementById('editEventForm').classList.remove('open');
 }
 
+// ── Single / Multiple date control ───────────────────────────
+function setDateMode(px, mode){
+  document.querySelectorAll(`input[name="${px}_dm"]`).forEach(r=>r.checked=(r.value===mode));
+  document.getElementById(px+'_single_wrap').style.display = mode==='single' ? '' : 'none';
+  document.getElementById(px+'_multi_wrap').style.display  = mode==='multi'  ? '' : 'none';
+  const list=document.getElementById(px+'_md_list');
+  if(mode==='multi' && list.children.length===0){
+    addDateRow(px, document.getElementById(px+'_date').value || '');
+    addDateRow(px, '');
+  }
+}
+function renumberDates(px){
+  document.querySelectorAll(`#${px}_md_list .md-row`).forEach((r,i)=>{ r.querySelector('.md-num').textContent='Day '+(i+1); });
+}
+function addDateRow(px, val){
+  const list=document.getElementById(px+'_md_list');
+  const row=document.createElement('div'); row.className='md-row';
+  row.innerHTML='<span class="md-num"></span><input type="date" class="md-input"><button type="button" title="Remove">&#x2715;</button>';
+  row.querySelector('input').value = val||'';
+  row.querySelector('button').onclick=()=>{ row.remove(); renumberDates(px); };
+  list.appendChild(row); renumberDates(px);
+}
+// Returns {date, dates} for the payload, or {error}
+function readDates(px){
+  const multi = document.querySelector(`input[name="${px}_dm"][value="multi"]`).checked;
+  if(!multi) return { date: document.getElementById(px+'_date').value, dates: '' };
+  const vals=[...document.querySelectorAll(`#${px}_md_list .md-input`)].map(i=>i.value).filter(Boolean);
+  const uniq=[...new Set(vals)].sort();
+  if(uniq.length<2) return { error: 'Multiple dates: please pick at least 2 different dates.' };
+  return { date: uniq[0], dates: uniq.join(', ') };
+}
+// Fill the control from sheet values
+function loadDates(px, date, datesStr){
+  document.getElementById(px+'_md_list').innerHTML='';
+  const toIso=d=>{ d=String(d||'').trim(); let m=d.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/); return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:d; };
+  const list=String(datesStr||'').split(/[|,;]/).map(toIso).filter(Boolean);
+  document.getElementById(px+'_date').value = toIso(date) || list[0] || '';
+  if(list.length>=2){ list.forEach(d=>addDateRow(px,d)); setDateMode(px,'multi'); }
+  else setDateMode(px,'single');
+}
+
 function openEdit(id){
   const ev = allEvents.find(e=>(e['Event ID']||'')=== id);
   if(!ev) return;
   document.getElementById('ef_id').value    = id;
   const idLbl = document.getElementById('ef_idlabel'); if(idLbl) idLbl.textContent = id;
   document.getElementById('ef_title').value  = ev['Event Title']   ||'';
-  document.getElementById('ef_date').value   = ev['Date']           ||'';
   document.getElementById('ef_venue').value  = ev['Venue']          ||'';
   document.getElementById('ef_capacity').value=ev['Capacity']       ||'';
   document.getElementById('ef_zones').value  = ev['Zones / Prices'] ||'';
@@ -693,7 +760,7 @@ function openEdit(id){
   document.getElementById('ef_desc').value         = ev['Description']    ||'';
   document.getElementById('ef_announcement').value = ev['Announcement']  ||'';
   document.getElementById('ef_seatmap').value      = ev['Seatmap']       ||'';
-  document.getElementById('ef_dates').value        = ev['Dates']         ||'';
+  loadDates('ef', ev['Date'], ev['Dates']);
   document.getElementById('editEventForm').classList.add('open');
   document.getElementById('addEventForm').classList.remove('open');
   document.getElementById('editEventForm').scrollIntoView({behavior:'smooth',block:'start'});
@@ -703,10 +770,12 @@ async function addEvent(){
   const id    = document.getElementById('f_id').value.trim();
   const title = document.getElementById('f_title').value.trim();
   if(!id||!title){ showToast('Event ID and title are required.','err'); return; }
+  const fd = readDates('f');
+  if(fd.error){ showToast(fd.error,'err'); return; }
 
   const payload = {
     id, title,
-    date:          document.getElementById('f_date').value,
+    date:          fd.date,
     venue:         document.getElementById('f_venue').value.trim(),
     capacity:      document.getElementById('f_capacity').value,
     zones:         document.getElementById('f_zones').value.trim(),
@@ -718,7 +787,7 @@ async function addEvent(){
     description:   document.getElementById('f_desc').value.trim(),
     announcement:  document.getElementById('f_announcement').value.trim(),
     seatmap:       document.getElementById('f_seatmap').value.trim(),
-    dates:         document.getElementById('f_dates').value.trim()
+    dates:         fd.dates
   };
 
   try{
@@ -731,10 +800,12 @@ async function addEvent(){
 
 async function saveEdit(){
   const id = document.getElementById('ef_id').value;
+  const efd = readDates('ef');
+  if(efd.error){ showToast(efd.error,'err'); return; }
   const payload = {
     id,
     title:       document.getElementById('ef_title').value.trim(),
-    date:        document.getElementById('ef_date').value,
+    date:        efd.date,
     venue:       document.getElementById('ef_venue').value.trim(),
     capacity:    document.getElementById('ef_capacity').value,
     zones:       document.getElementById('ef_zones').value.trim(),
@@ -746,7 +817,7 @@ async function saveEdit(){
     description:  document.getElementById('ef_desc').value.trim(),
     announcement: document.getElementById('ef_announcement').value.trim(),
     seatmap:      document.getElementById('ef_seatmap').value.trim(),
-    dates:        document.getElementById('ef_dates').value.trim()
+    dates:        efd.dates
   };
   try{
     const res  = await fetch(WORKER+'/admin-events',{method:'PATCH',headers:{'Content-Type':'application/json','X-Admin-Token':token},body:JSON.stringify(payload)});
