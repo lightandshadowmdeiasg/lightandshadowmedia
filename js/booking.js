@@ -9,7 +9,6 @@ const SEATMAP_WORKER = 'https://api.lightandshadow.media/seatmap';
 let seatmap       = {};
 let bookedSeats   = new Set();
 let selectedSeats = new Set();
-let selectedSessionDate = '';   // chosen show date for multi-date events ('' = single-date)
 
 // Wires up the "Download QR" button — saves the rendered QR canvas/img as a PNG.
 function setupQRDownload(buttonId, qrContainerId, filename) {
@@ -215,22 +214,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const plainTitle = currentEvent.title.split('|').map(s => s.trim()).join(' ');
       titleEl.innerHTML  = currentEvent.title.split('|').map(s => s.trim()).join('<br>');
+      metaEl.textContent     = `${currentEvent.venue} • ${formatDateLabel(currentEvent.date)}`;
       eventIdInput.value     = currentEvent.id;
+      eventDateInput.value   = currentEvent.date;
       eventVenueInput.value  = currentEvent.venue;
       eventTitleHidden.value = plainTitle;
-
-      // Multi-date support: if the event has >1 date, let the customer pick one.
-      const eventDates = Array.isArray(currentEvent.dates) ? currentEvent.dates.filter(Boolean) : [];
-      const multiDate  = eventDates.length > 1;
-      selectedSessionDate = multiDate ? eventDates[0] : (currentEvent.date || '');
-      eventDateInput.value = selectedSessionDate;
-
-      if (multiDate) {
-        metaEl.textContent = `${currentEvent.venue} • ${eventDates.map(formatDateLabel).join('  /  ')}`;
-        buildDateSelector(eventDates);
-      } else {
-        metaEl.textContent = `${currentEvent.venue} • ${formatDateLabel(currentEvent.date)}`;
-      }
 
       // Show announcement banner if event has one
       const banner = document.getElementById('announcementBanner');
@@ -255,54 +243,6 @@ document.addEventListener('DOMContentLoaded', () => {
       metaEl.textContent  = 'Please try again later.';
     });
 
-
-  // ==========================================================
-  // DATE SELECTOR (multi-date events)
-  // ==========================================================
-  function clearSelectionUI() {
-    selectedSeats = new Set();
-    if (selectedSeatsInput) selectedSeatsInput.value = '';
-    if (selectedSeatsLabel) selectedSeatsLabel.innerHTML = '<span style="color:#888;">No seats selected</span>';
-    const totalEl = document.getElementById('totalPriceLabel');
-    if (totalEl) totalEl.textContent = '$0';
-  }
-
-  function buildDateSelector(dates) {
-    let wrap = document.getElementById('dateSelector');
-    if (!wrap) {
-      wrap = document.createElement('div');
-      wrap.id = 'dateSelector';
-      wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin:14px 0 4px;';
-      metaEl.parentNode.insertBefore(wrap, metaEl.nextSibling);
-    }
-    wrap.innerHTML = '<span style="color:#c9a227;font-weight:600;letter-spacing:.04em;">SELECT DATE:</span>';
-    dates.forEach(d => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'date-pick-btn';
-      btn.dataset.date = d;
-      btn.textContent = formatDateLabel(d);
-      const active = d === selectedSessionDate;
-      btn.style.cssText = 'padding:8px 16px;border-radius:8px;cursor:pointer;font-weight:600;font-size:.9rem;'
-        + 'border:1px solid ' + (active ? '#c9a227' : '#444') + ';'
-        + 'background:' + (active ? '#c9a227' : 'transparent') + ';'
-        + 'color:' + (active ? '#111' : '#ddd') + ';';
-      btn.addEventListener('click', () => {
-        if (selectedSessionDate === d) return;
-        selectedSessionDate  = d;
-        eventDateInput.value = d;
-        wrap.querySelectorAll('.date-pick-btn').forEach(b => {
-          const on = b.dataset.date === d;
-          b.style.borderColor = on ? '#c9a227' : '#444';
-          b.style.background  = on ? '#c9a227' : 'transparent';
-          b.style.color       = on ? '#111' : '#ddd';
-        });
-        clearSelectionUI();
-        loadBookedSeats();   // reloads seats for this date and rebuilds the map
-      });
-      wrap.appendChild(btn);
-    });
-  }
 
   // ==========================================================
   // LOAD SEATMAP
@@ -416,8 +356,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // LOAD BOOKED SEATS
   // ==========================================================
   function loadBookedSeats() {
-    const dateParam = selectedSessionDate ? `&date=${encodeURIComponent(selectedSessionDate)}` : '';
-    const url = `${WORKER_URL}?eventId=${encodeURIComponent(eventId)}${dateParam}&_=${Date.now()}`;
+    const url = `${WORKER_URL}?eventId=${encodeURIComponent(eventId)}&_=${Date.now()}`;
     fetch(url, { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {
@@ -635,7 +574,6 @@ document.addEventListener('DOMContentLoaded', () => {
       eventId:    eventIdInput.value,
       eventTitle: eventTitleHidden.value,
       eventDate:  eventDateInput.value,
-      sessionDate: selectedSessionDate,
       venue:      eventVenueInput.value,
       seats:      seatDetails.map(s => s.seat).join(', '),
       seatDetails,
@@ -685,7 +623,6 @@ document.addEventListener('DOMContentLoaded', () => {
           setBookingStatus(
             `<div style="margin-bottom:10px;"><b>ဤစာကိုပြီးဆုံးအောင်အရင်ဖတ်ပေးပါ။ </b><br>` +
             `Booking လက်ခံရှိပါသည်။ Email စစ်ဆေးပါ။<br>` +
-            (selectedSessionDate ? `<div style="text-align:center;margin:6px 0 12px;"><span style="display:inline-block;background:rgba(201,162,39,0.12);color:#c9a227;border:1px solid #c9a227;border-radius:6px;padding:5px 14px;font-size:0.85rem;font-weight:600;">&#128197; ${formatDateLabel(selectedSessionDate)}</span></div>` : '') +
             `<div style="text-align:center;margin-bottom:12px;">` +
             `<div style="display:inline-block;position:relative;">` +
             `<div id="${qrId}" style="width:220px;height:220px;margin:0 auto;background:#fff;border-radius:8px;padding:10px;display:flex;align-items:center;justify-content:center;"></div>` +

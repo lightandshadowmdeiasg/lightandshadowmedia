@@ -116,10 +116,6 @@
     .form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:var(--gold)}
     .form-group textarea{resize:vertical;min-height:80px}
     .form-group select{cursor:pointer}
-    .form-section{grid-column:1/-1;font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);opacity:.8;margin:10px 0 0;border-bottom:1px solid rgba(201,162,39,.15);padding-bottom:6px}
-    .form-section:first-child{margin-top:0}
-    .form-hint{font-size:.7rem;color:var(--muted);margin-top:2px;line-height:1.4}
-    .form-group.full{grid-column:1/-1}
     .form-actions{display:flex;gap:8px}
     .btn-save{padding:10px 24px;background:var(--gold);color:#000;border:none;border-radius:7px;font-size:.85rem;font-weight:700;cursor:pointer}
     .btn-save:hover{background:#a07d1a}
@@ -274,38 +270,28 @@
     <div class="form-card" id="addEventForm">
       <div class="form-title">Add New Event</div>
       <div class="form-grid">
-        <div class="form-section">Basics</div>
         <div class="form-group"><label>Event ID *</label><input id="f_id" placeholder="event-003" autocomplete="off"></div>
         <div class="form-group"><label>Title *</label><input id="f_title" placeholder="Concert Name" autocomplete="off"></div>
-        <div class="form-group"><label>Category</label>
-          <select id="f_category"><option value="special">Special</option><option value="concert">Concert</option><option value="conference">Conference</option><option value="gala">Gala</option></select>
-        </div>
-
-        <div class="form-section">Schedule</div>
-        <div class="form-group"><label>Primary Date</label><input id="f_date" type="date"></div>
-        <div class="form-group full"><label>Show Dates (multi-date)</label><input id="f_dates" placeholder="blank = single date · e.g. 2026-11-21, 2026-11-22" autocomplete="off">
-          <span class="form-hint">Leave blank for a single-date event. For 2+ nights, enter each date comma-separated — customers pick the day and each date keeps its own seat availability.</span>
-        </div>
-
-        <div class="form-section">Venue &amp; Tickets</div>
+        <div class="form-group"><label>Date</label><input id="f_date" type="date"></div>
         <div class="form-group"><label>Venue</label><input id="f_venue" placeholder="Venue name | Time" autocomplete="off"></div>
         <div class="form-group"><label>Capacity</label><input id="f_capacity" type="number" placeholder="200" autocomplete="off"></div>
         <div class="form-group"><label>Zones / Prices</label><input id="f_zones" placeholder="GOLD:$75, SILVER:$50" autocomplete="off"></div>
-        <div class="form-group"><label>Seat Map Layout</label><input id="f_seatmap" list="seatmapOptions" placeholder="blank = default · e.g. kreta" autocomplete="off">
-          <datalist id="seatmapOptions"><option value="">Default</option><option value="kreta">Kreta Ayer</option></datalist>
-        </div>
         <div class="form-group"><label>Status</label>
           <select id="f_status"><option value="upcoming">Upcoming</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>
         </div>
         <div class="form-group"><label>Booking Status</label>
           <select id="f_booking"><option value="closed">Closed</option><option value="open">Open</option></select>
         </div>
-
-        <div class="form-section">Media &amp; Content</div>
+        <div class="form-group"><label>Category</label>
+          <select id="f_category"><option value="special">Special</option><option value="concert">Concert</option><option value="conference">Conference</option><option value="gala">Gala</option></select>
+        </div>
         <div class="form-group"><label>Thumbnail URL</label><input id="f_thumb" placeholder="/assets/images/..." autocomplete="off"></div>
         <div class="form-group"><label>Video URL</label><input id="f_video" placeholder="https://youtu.be/..." autocomplete="off"></div>
-        <div class="form-group full"><label>Description</label><textarea id="f_desc" placeholder="Brief description of the event..."></textarea></div>
-        <div class="form-group full"><label>Announcement</label><input id="f_announcement" placeholder="e.g. Early bird: 20% off until 30 Apr" autocomplete="off"></div>
+      </div>
+      <div class="form-group" style="margin-bottom:16px;"><label>Description</label><textarea id="f_desc" placeholder="Brief description of the event..."></textarea></div>
+      <div class="form-group" style="margin-bottom:16px;"><label>Announcement</label><input id="f_announcement" placeholder="e.g. Early bird: 20% off until 30 Apr" autocomplete="off"></div>
+      <div class="form-group" style="margin-bottom:16px;"><label>Seat Map Layout</label><input id="f_seatmap" list="seatmapOptions" placeholder="blank = default · e.g. kreta" autocomplete="off">
+        <datalist id="seatmapOptions"><option value="">Default</option><option value="kreta">Kreta Ayer</option></datalist>
       </div>
       <div class="form-actions">
         <button class="btn-save" onclick="addEvent()">Save Event</button>
@@ -315,39 +301,26 @@
 
     <!-- Edit Event Form -->
     <div class="form-card" id="editEventForm">
-      <div class="form-title">Edit Event — <span id="ef_idlabel" style="color:var(--muted);font-weight:500;"></span></div>
+      <div class="form-title">Edit Event</div>
       <input type="hidden" id="ef_id">
       <div class="form-grid">
-        <div class="form-section">Basics</div>
         <div class="form-group"><label>Title</label><input id="ef_title" autocomplete="off"></div>
-        <div class="form-group"><label>Category</label>
-          <select id="ef_category"><option value="special">Special</option><option value="concert">Concert</option><option value="conference">Conference</option><option value="gala">Gala</option></select>
-        </div>
-
-        <div class="form-section">Schedule</div>
-        <div class="form-group"><label>Primary Date</label><input id="ef_date" type="date"></div>
-        <div class="form-group full"><label>Show Dates (multi-date)</label><input id="ef_dates" placeholder="blank = single date · e.g. 2026-11-21, 2026-11-22" autocomplete="off">
-          <span class="form-hint">Leave blank for a single-date event. For 2+ nights, enter each date comma-separated — customers pick the day and each date keeps its own seat availability.</span>
-        </div>
-
-        <div class="form-section">Venue &amp; Tickets</div>
+        <div class="form-group"><label>Date</label><input id="ef_date" type="date"></div>
         <div class="form-group"><label>Venue</label><input id="ef_venue" autocomplete="off"></div>
         <div class="form-group"><label>Capacity</label><input id="ef_capacity" type="number" autocomplete="off"></div>
         <div class="form-group"><label>Zones / Prices</label><input id="ef_zones" autocomplete="off"></div>
-        <div class="form-group"><label>Seat Map Layout</label><input id="ef_seatmap" list="seatmapOptions" placeholder="blank = default · e.g. kreta" autocomplete="off"></div>
         <div class="form-group"><label>Status</label>
           <select id="ef_status"><option value="upcoming">Upcoming</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>
         </div>
-        <div class="form-group"><label>Booking Status</label>
-          <select id="ef_booking"><option value="closed">Closed</option><option value="open">Open</option></select>
+        <div class="form-group"><label>Category</label>
+          <select id="ef_category"><option value="special">Special</option><option value="concert">Concert</option><option value="conference">Conference</option><option value="gala">Gala</option></select>
         </div>
-
-        <div class="form-section">Media &amp; Content</div>
         <div class="form-group"><label>Thumbnail URL</label><input id="ef_thumb" autocomplete="off"></div>
         <div class="form-group"><label>Video URL</label><input id="ef_video" autocomplete="off"></div>
-        <div class="form-group full"><label>Description</label><textarea id="ef_desc"></textarea></div>
-        <div class="form-group full"><label>Announcement</label><input id="ef_announcement" placeholder="e.g. Early bird: 20% off until 30 Apr" autocomplete="off"></div>
       </div>
+      <div class="form-group" style="margin-bottom:16px;"><label>Description</label><textarea id="ef_desc"></textarea></div>
+      <div class="form-group" style="margin-bottom:16px;"><label>Announcement</label><input id="ef_announcement" placeholder="e.g. Early bird: 20% off until 30 Apr" autocomplete="off"></div>
+      <div class="form-group" style="margin-bottom:16px;"><label>Seat Map Layout</label><input id="ef_seatmap" list="seatmapOptions" placeholder="blank = default · e.g. kreta" autocomplete="off"></div>
       <div class="form-actions">
         <button class="btn-save" onclick="saveEdit()">Save Changes</button>
         <button class="btn-cancel-form" onclick="cancelEdit()">Cancel</button>
@@ -593,7 +566,6 @@ function renderBookings(list){
           <div class="bk-name">${esc(b.name)}</div>
           <div class="bk-contact">${esc(b.email)} &middot; ${esc(b.phone)}</div>
           <div class="bk-seats">${seats.map(s=>`<span class="seat-chip">${esc(s)}</span>`).join('')}</div>
-          ${b.sessionDate?`<div class="bk-date" style="margin-top:3px;color:#c9a227;font-size:.8rem;font-weight:600;">&#128197; ${esc(b.sessionDate)}</div>`:''}
           <div class="bk-ref">${esc(b.ref)}</div>
         </div>
         <div class="bk-meta">
@@ -679,21 +651,18 @@ function openEdit(id){
   const ev = allEvents.find(e=>(e['Event ID']||'')=== id);
   if(!ev) return;
   document.getElementById('ef_id').value    = id;
-  const idLbl = document.getElementById('ef_idlabel'); if(idLbl) idLbl.textContent = id;
   document.getElementById('ef_title').value  = ev['Event Title']   ||'';
   document.getElementById('ef_date').value   = ev['Date']           ||'';
   document.getElementById('ef_venue').value  = ev['Venue']          ||'';
   document.getElementById('ef_capacity').value=ev['Capacity']       ||'';
   document.getElementById('ef_zones').value  = ev['Zones / Prices'] ||'';
   document.getElementById('ef_status').value = (ev['Status']        ||'upcoming').toLowerCase();
-  document.getElementById('ef_booking').value= (ev['Booking Status']||'closed').toLowerCase();
   document.getElementById('ef_category').value=(ev['Category']      ||'special').toLowerCase();
   document.getElementById('ef_thumb').value  = ev['Thumbnail']      ||'';
   document.getElementById('ef_video').value  = ev['Video URL']      ||'';
   document.getElementById('ef_desc').value         = ev['Description']    ||'';
   document.getElementById('ef_announcement').value = ev['Announcement']  ||'';
   document.getElementById('ef_seatmap').value      = ev['Seatmap']       ||'';
-  document.getElementById('ef_dates').value        = ev['Dates']         ||'';
   document.getElementById('editEventForm').classList.add('open');
   document.getElementById('addEventForm').classList.remove('open');
   document.getElementById('editEventForm').scrollIntoView({behavior:'smooth',block:'start'});
@@ -717,8 +686,7 @@ async function addEvent(){
     videoUrl:      document.getElementById('f_video').value.trim(),
     description:   document.getElementById('f_desc').value.trim(),
     announcement:  document.getElementById('f_announcement').value.trim(),
-    seatmap:       document.getElementById('f_seatmap').value.trim(),
-    dates:         document.getElementById('f_dates').value.trim()
+    seatmap:       document.getElementById('f_seatmap').value.trim()
   };
 
   try{
@@ -739,26 +707,19 @@ async function saveEdit(){
     capacity:    document.getElementById('ef_capacity').value,
     zones:       document.getElementById('ef_zones').value.trim(),
     status:      document.getElementById('ef_status').value,
-    bookingStatus: document.getElementById('ef_booking').value,
     category:    document.getElementById('ef_category').value,
     thumbnail:   document.getElementById('ef_thumb').value.trim(),
     videoUrl:    document.getElementById('ef_video').value.trim(),
     description:  document.getElementById('ef_desc').value.trim(),
     announcement: document.getElementById('ef_announcement').value.trim(),
-    seatmap:      document.getElementById('ef_seatmap').value.trim(),
-    dates:        document.getElementById('ef_dates').value.trim()
+    seatmap:      document.getElementById('ef_seatmap').value.trim()
   };
   try{
     const res  = await fetch(WORKER+'/admin-events',{method:'PATCH',headers:{'Content-Type':'application/json','X-Admin-Token':token},body:JSON.stringify(payload)});
     const data = await res.json();
-    console.log('saveEdit response:', data);
-    if(data.success){
-      showToast(`Saved ✓ (${data.cellsUpdated||0} cells)`, 'ok');
-      cancelEdit(); loadEvents();
-    } else {
-      showToast(data.error||'Failed to update.','err');
-    }
-  } catch(e){ showToast('Network error: '+e.message,'err'); }
+    if(data.success){ showToast('Event updated!','ok'); cancelEdit(); loadEvents(); }
+    else showToast(data.error||'Failed to update.','err');
+  } catch(e){ showToast('Network error.','err'); }
 }
 
 // ── SEAT MAP ─────────────────────────────────────────────────
