@@ -727,9 +727,14 @@ async function saveEdit(){
   try{
     const res  = await fetch(WORKER+'/admin-events',{method:'PATCH',headers:{'Content-Type':'application/json','X-Admin-Token':token},body:JSON.stringify(payload)});
     const data = await res.json();
-    if(data.success){ showToast('Event updated!','ok'); cancelEdit(); loadEvents(); }
-    else showToast(data.error||'Failed to update.','err');
-  } catch(e){ showToast('Network error.','err'); }
+    console.log('saveEdit response:', data);
+    if(data.success){
+      showToast(`Saved ✓ (${data.cellsUpdated||0} cells)`, 'ok');
+      cancelEdit(); loadEvents();
+    } else {
+      showToast(data.error||'Failed to update.','err');
+    }
+  } catch(e){ showToast('Network error: '+e.message,'err'); }
 }
 
 // ── SEAT MAP ─────────────────────────────────────────────────
