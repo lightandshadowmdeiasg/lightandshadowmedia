@@ -679,12 +679,14 @@ function openEdit(id){
   const ev = allEvents.find(e=>(e['Event ID']||'')=== id);
   if(!ev) return;
   document.getElementById('ef_id').value    = id;
+  const idLbl = document.getElementById('ef_idlabel'); if(idLbl) idLbl.textContent = id;
   document.getElementById('ef_title').value  = ev['Event Title']   ||'';
   document.getElementById('ef_date').value   = ev['Date']           ||'';
   document.getElementById('ef_venue').value  = ev['Venue']          ||'';
   document.getElementById('ef_capacity').value=ev['Capacity']       ||'';
   document.getElementById('ef_zones').value  = ev['Zones / Prices'] ||'';
   document.getElementById('ef_status').value = (ev['Status']        ||'upcoming').toLowerCase();
+  document.getElementById('ef_booking').value= (ev['Booking Status']||'closed').toLowerCase();
   document.getElementById('ef_category').value=(ev['Category']      ||'special').toLowerCase();
   document.getElementById('ef_thumb').value  = ev['Thumbnail']      ||'';
   document.getElementById('ef_video').value  = ev['Video URL']      ||'';
@@ -737,6 +739,7 @@ async function saveEdit(){
     capacity:    document.getElementById('ef_capacity').value,
     zones:       document.getElementById('ef_zones').value.trim(),
     status:      document.getElementById('ef_status').value,
+    bookingStatus: document.getElementById('ef_booking').value,
     category:    document.getElementById('ef_category').value,
     thumbnail:   document.getElementById('ef_thumb').value.trim(),
     videoUrl:    document.getElementById('ef_video').value.trim(),
