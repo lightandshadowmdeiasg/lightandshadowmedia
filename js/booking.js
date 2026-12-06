@@ -10,6 +10,9 @@ let seatmap       = {};
 let bookedSeats   = new Set();
 let selectedSeats = new Set();
 let selectedSessionDate = '';   // chosen show date for multi-date events ('' = single-date)
+let allSessions = [];           // every show of a multi-show event
+let showAvail   = {};           // show -> { left, total } (seats still free)
+let userPickedShow = false;     // true once the customer chooses a show themselves
 
 // Wires up the "Download QR" button — saves the rendered QR canvas/img as a PNG.
 function setupQRDownload(buttonId, qrContainerId, filename) {
@@ -167,9 +170,31 @@ function getQueryParam(name) {
 
 function formatDateLabel(dateStr) {
   if (!dateStr) return '';
-  const d = new Date(dateStr);
+  const m = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(dateStr);
   if (Number.isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString('en-SG', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString('en-SG', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+// Session = "YYYY-MM-DD" or "YYYY-MM-DD HH:MM"
+function splitSession(s) {
+  const m = String(s || '').match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?/);
+  return m ? { date: m[1], time: m[2] || '' } : { date: String(s || ''), time: '' };
+}
+function formatTimeLabel(t) {
+  const m = String(t || '').match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return t || '';
+  const h = +m[1];
+  return `${((h + 11) % 12) + 1}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+}
+function formatShortDate(dateStr) {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return formatDateLabel(dateStr);
+  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function formatSessionLabel(s) {
+  const { date, time } = splitSession(s);
+  return formatDateLabel(date) + (time ? `, ${formatTimeLabel(time)}` : '');
 }
 
 
@@ -223,11 +248,14 @@ document.addEventListener('DOMContentLoaded', () => {
       const eventDates = Array.isArray(currentEvent.dates) ? currentEvent.dates.filter(Boolean) : [];
       const multiDate  = eventDates.length > 1;
       // Single-date events: no session date at all (identical to previous behaviour)
-      selectedSessionDate  = multiDate ? eventDates[0] : '';
-      eventDateInput.value = multiDate ? eventDates[0] : (currentEvent.date || '');
+      const firstShow = multiDate ? [...eventDates].sort()[0] : '';
+      selectedSessionDate  = firstShow;
+      eventDateInput.value = multiDate ? firstShow : (currentEvent.date || '');
 
       if (multiDate) {
-        metaEl.textContent = `${currentEvent.venue} • ${eventDates.map(formatDateLabel).join('  /  ')}`;
+        allSessions = [...eventDates].sort();
+        const uniqDates = [...new Set(eventDates.map(x => splitSession(x).date))];
+        metaEl.textContent = `${currentEvent.venue} • ${uniqDates.map(formatDateLabel).join('  /  ')}`;
         buildDateSelector(eventDates);
       } else {
         metaEl.textContent = `${currentEvent.venue} • ${formatDateLabel(currentEvent.date)}`;
@@ -282,7 +310,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!t) {
       t = document.createElement('div');
       t.id = 'dateToast';
-      t.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);z-index:9999;background:#c9a227;color:#111;font-weight:700;font-size:.9rem;padding:11px 20px;border-radius:999px;box-shadow:0 8px 28px rgba(0,0,0,.5);opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:90vw;text-align:center';
+      const small = window.innerWidth < 600;
+      t.style.cssText = 'position:fixed;left:50%;bottom:' + (small ? '16px' : '28px') + ';transform:translateX(-50%) translateY(20px);z-index:9999;background:#c9a227;color:#111;font-weight:700;font-size:' + (small ? '.8rem' : '.9rem') + ';padding:' + (small ? '8px 14px' : '11px 20px') + ';border-radius:999px;box-shadow:0 8px 28px rgba(0,0,0,.5);opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;text-align:center';
       document.body.appendChild(t);
     }
     t.textContent = text;
@@ -312,53 +341,257 @@ document.addEventListener('DOMContentLoaded', () => {
     if (totalEl) totalEl.textContent = '$0';
   }
 
-  function buildDateSelector(dates) {
+  // ---------- Show picker (multi-show events) ----------
+  let rerenderPicker = () => {};
+  let pickerSwitchTo = () => {};
+
+  function idleSubmitLabel() {
+    if (!allSessions.length || !selectedSessionDate) return 'Confirm Booking';
+    return `Confirm Booking · ${formatSessionLabel(selectedSessionDate)}`;
+  }
+
+  // Seats that can actually be sold (excludes seats marked unavailable)
+  function getSellableSeatCodes() {
+    const codes = new Set();
+    const plan = seatmap?.SEATPLAN; if (!plan) return codes;
+    Object.keys(plan).forEach(rowKey => {
+      if (!/^[A-Z]{1,2}$/.test(rowKey) || !Array.isArray(plan[rowKey])) return;
+      plan[rowKey].forEach(c => {
+        if (c && typeof c === 'object' && !c.type && c.seat != null &&
+            String(c.state || 'AVAILABLE').toUpperCase() !== 'UNAVAILABLE') codes.add(`${rowKey}${String(c.seat).trim()}`);
+      });
+    });
+    return codes;
+  }
+
+  let availReq = 0;
+  function refreshShowAvailability() {
+    if (allSessions.length < 2) return;
+    const my = ++availReq;
+    const url = `${WORKER_URL}?eventId=${encodeURIComponent(eventId)}&sessions=${encodeURIComponent(allSessions.join('|'))}&_=${Date.now()}`;
+    fetch(url, { cache: 'no-store' }).then(r => r.json()).then(data => {
+      if (my !== availReq || !data || !data.bySession) return;
+      const sellable = getSellableSeatCodes();
+      const total = sellable.size;
+      showAvail = {};
+      allSessions.forEach(k => {
+        const booked = new Set((data.bySession[k] || []).filter(c => sellable.has(c)));
+        showAvail[k] = { left: Math.max(0, total - booked.size), total };
+      });
+      // First visit: if the default show is sold out, move to the first one with seats
+      if (!userPickedShow && showAvail[selectedSessionDate] && showAvail[selectedSessionDate].left === 0) {
+        const next = allSessions.find(k => showAvail[k] && showAvail[k].left > 0);
+        if (next) { pickerSwitchTo(next); return; }
+      }
+      rerenderPicker();
+    }).catch(() => {});
+  }
+
+  // Small availability hint for a pill: '' | 'few' | 'out'
+  function availHint(keys) {
+    const known = keys.filter(k => showAvail[k]);
+    if (!known.length) return { kind: '', text: '' };
+    const left  = known.reduce((n, k) => n + showAvail[k].left, 0);
+    const total = known.reduce((n, k) => n + showAvail[k].total, 0);
+    if (left === 0) return { kind: 'out', text: 'Sold out · ကုန်ပြီ' };
+    const few = Math.max(10, Math.ceil(total * 0.1));
+    if (left <= few) return { kind: 'few', text: `${left} left · ${left} ခုံကျန်` };
+    return { kind: '', text: '' };
+  }
+
+  (function injectPickerStyles(){
+    if (document.getElementById('showPickerStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'showPickerStyles';
+    st.textContent = `
+      #dateSelector{display:flex;flex-direction:column;gap:12px;align-items:center;margin:16px auto 4px;max-width:760px;padding:0 12px}
+      .sp-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
+      .sp-label{width:100%;text-align:center;color:#c9a227;font-weight:700;letter-spacing:.06em;font-size:.8rem}
+      .sp-label small{display:block;color:#a0a0a8;font-weight:500;letter-spacing:0;font-size:.78rem;margin-top:2px}
+      .date-pick-btn{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:118px;padding:9px 16px;border-radius:10px;cursor:pointer;font-weight:700;font-size:.92rem;border:1px solid #444;background:transparent;color:#ddd;transition:background .15s,border-color .15s}
+      .date-pick-btn:hover{border-color:#c9a227}
+      .date-pick-btn.on{background:#c9a227;border-color:#c9a227;color:#111}
+      .date-pick-btn .sp-sub{font-size:.7rem;font-weight:600;opacity:.9;white-space:nowrap}
+      .date-pick-btn.few .sp-sub{color:#f5b041}
+      .date-pick-btn.on.few .sp-sub{color:#5a3d00}
+      .date-pick-btn.out{opacity:.5;cursor:not-allowed}
+      .date-pick-btn.out > span:first-child{text-decoration:line-through}
+      .date-pick-btn.out .sp-sub{color:#f87171}
+      .show-summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;margin:14px auto;max-width:640px;padding:10px 16px;border:1px solid rgba(201,162,39,.45);background:rgba(201,162,39,.08);border-radius:12px;color:#eee;font-size:.92rem;text-align:center}
+      .show-summary b{color:#e6c45a}
+      #showSummaryFloat{position:fixed;left:50%;top:var(--lsm-head,84px);transform:translate(-50%,-12px);z-index:900;margin:0;width:max-content;max-width:calc(100vw - 24px);background:rgba(18,16,10,.95);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 6px 18px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+      #showSummaryFloat.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+      #showSummaryFloat{flex-wrap:nowrap;white-space:nowrap;padding:7px 8px 7px 14px;font-size:.88rem;border-radius:999px;gap:10px}
+      #showSummaryFloat button{padding:3px 10px;font-size:.74rem}
+      .show-summary button{background:transparent;border:1px solid #c9a227;color:#c9a227;border-radius:999px;padding:4px 12px;font-size:.78rem;font-weight:700;cursor:pointer}
+      .form-show-summary{margin:0 0 14px;padding:10px 14px;border-left:3px solid #c9a227;background:rgba(201,162,39,.08);border-radius:6px;color:#eee;font-size:.9rem}
+      .form-show-summary b{color:#e6c45a}
+      @media (max-width:480px){
+        .date-pick-btn{min-width:calc(50% - 6px);flex:1 1 calc(50% - 6px);padding:9px 8px;font-size:.85rem}
+        .show-summary{margin:12px 12px;font-size:.86rem}
+      }`;
+    document.head.appendChild(st);
+  })();
+
+  function scrollToPicker() {
+    const el = document.getElementById('dateSelector');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  // "You're booking: Sat, 19 Dec 2026 · 3:00 PM" — above the seat map and in the form
+  function updateShowSummary() {
+    if (!allSessions.length) return;
+    const label = formatSessionLabel(selectedSessionDate);
+    let bar = document.getElementById('showSummary');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'showSummary';
+      bar.className = 'show-summary';
+      const anchor = document.getElementById('seatCounts');
+      if (anchor) anchor.parentNode.insertBefore(bar, anchor);
+      // Floating copy that stays visible while choosing seats / filling the form
+      const flt = document.createElement('div');
+      flt.id = 'showSummaryFloat';
+      flt.className = 'show-summary';
+      document.body.appendChild(flt);
+      let headPx = 8;
+      const setHead = () => {
+        const h = document.querySelector('header, .navbar, .site-header, nav');
+        const pos = h ? getComputedStyle(h).position : '';
+        headPx = h && (pos === 'fixed' || pos === 'sticky') ? Math.round(h.getBoundingClientRect().height) + 8 : 8;
+        document.documentElement.style.setProperty('--lsm-head', headPx + 'px');
+      };
+      let ticking = false;
+      const onScroll = () => {
+        if (ticking) return; ticking = true;
+        requestAnimationFrame(() => {
+          ticking = false;
+          const b = bar.getBoundingClientRect();
+          const area = (document.querySelector('.booking-layout') || bar).getBoundingClientRect();
+          const fs = document.getElementById('formShowSummary');
+          const fr = fs ? fs.getBoundingClientRect() : null;
+          const formLineVisible = fr && fr.top < innerHeight && fr.bottom > headPx;
+          flt.classList.toggle('show', b.bottom < headPx && area.bottom > headPx + 80 && !formLineVisible);
+        });
+      };
+      setHead(); onScroll();
+      window.addEventListener('resize', () => { setHead(); onScroll(); });
+      window.addEventListener('scroll', onScroll, { passive: true });
+    }
+    bar.innerHTML = `<span>&#128197; You're booking · ပွဲချိန်: <b>${label}</b></span><button type="button">Change show</button>`;
+    bar.querySelector('button').onclick = scrollToPicker;
+    const flt = document.getElementById('showSummaryFloat');
+    if (flt) {
+      const { date, time } = splitSession(selectedSessionDate);
+      const short = formatShortDate(date) + (time ? ` · ${formatTimeLabel(time)}` : '');
+      flt.innerHTML = `<span>&#128197; <b>${short}</b></span><button type="button">Change</button>`;
+      flt.querySelector('button').onclick = scrollToPicker;
+    }
+
+    let fs = document.getElementById('formShowSummary');
+    const form = document.getElementById('bookingForm');
+    if (!fs && form) {
+      fs = document.createElement('div');
+      fs.id = 'formShowSummary';
+      fs.className = 'form-show-summary';
+      form.insertBefore(fs, form.firstChild);
+    }
+    if (fs) fs.innerHTML = `&#128197; Show / ပွဲချိန်: <b>${label}</b>`;
+    if (!submitBtn.disabled) submitBtn.textContent = idleSubmitLabel();
+  }
+
+  function buildDateSelector(sessions) {
+    const sorted = [...sessions].sort();
+    const byDate = {};
+    sorted.forEach(k => { const { date } = splitSession(k); (byDate[date] = byDate[date] || []).push(k); });
+    const dates = Object.keys(byDate);
+
     let wrap = document.getElementById('dateSelector');
     if (!wrap) {
       wrap = document.createElement('div');
       wrap.id = 'dateSelector';
-      wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin:14px 0 4px;';
       metaEl.parentNode.insertBefore(wrap, metaEl.nextSibling);
     }
-    wrap.innerHTML = '<span style="color:#c9a227;font-weight:600;letter-spacing:.04em;">SELECT DATE:</span>';
-    dates.forEach(d => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'date-pick-btn';
-      btn.dataset.date = d;
-      btn.textContent = formatDateLabel(d);
-      const active = d === selectedSessionDate;
-      btn.style.cssText = 'padding:8px 16px;border-radius:8px;cursor:pointer;font-weight:600;font-size:.9rem;'
-        + 'border:1px solid ' + (active ? '#c9a227' : '#444') + ';'
-        + 'background:' + (active ? '#c9a227' : 'transparent') + ';'
-        + 'color:' + (active ? '#111' : '#ddd') + ';';
-      btn.addEventListener('click', () => {
-        if (selectedSessionDate === d) return;
-        selectedSessionDate  = d;
-        eventDateInput.value = d;
-        wrap.querySelectorAll('.date-pick-btn').forEach(b => {
-          const on = b.dataset.date === d;
-          b.style.borderColor = on ? '#c9a227' : '#444';
-          b.style.background  = on ? '#c9a227' : 'transparent';
-          b.style.color       = on ? '#111' : '#ddd';
+
+    function switchTo(sessionKey) {
+      if (selectedSessionDate === sessionKey) return;
+      selectedSessionDate  = sessionKey;
+      eventDateInput.value = sessionKey;
+      render();
+      clearSelectionUI();
+      const label = formatSessionLabel(sessionKey);
+      const activeBtn = wrap.querySelector(`[data-session="${CSS.escape(sessionKey)}"]`)
+                     || wrap.querySelector(`[data-date="${CSS.escape(splitSession(sessionKey).date)}"]`);
+      if (activeBtn) activeBtn.classList.add('is-loading');
+      wrap.classList.add('is-busy');
+      setSeatLoading(true, label);
+      const minShow = new Promise(r => setTimeout(r, 500));
+      Promise.all([loadBookedSeats(), minShow])   // reloads seats for this show
+        .catch(() => {})
+        .finally(() => {
+          wrap.querySelectorAll('.is-loading').forEach(x => x.classList.remove('is-loading'));
+          wrap.classList.remove('is-busy');
+          setSeatLoading(false);
+          showDateToast(`✓ Showing seats · ${label}`);
         });
-        clearSelectionUI();
-        const label = formatDateLabel(d);
-        btn.classList.add('is-loading');
-        wrap.classList.add('is-busy');
-        setSeatLoading(true, label);
-        const minShow = new Promise(r => setTimeout(r, 500));
-        Promise.all([loadBookedSeats(), minShow])   // reloads seats for this date
-          .catch(() => {})
-          .finally(() => {
-            btn.classList.remove('is-loading');
-            wrap.classList.remove('is-busy');
-            setSeatLoading(false);
-            showDateToast(`✓ Now showing seats for ${label}`);
-          });
-      });
-      wrap.appendChild(btn);
-    });
+    }
+
+    function pill({ main, keys, on, dataDate, dataSession, onClick }) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'date-pick-btn' + (on ? ' on' : '');
+      if (dataDate) b.dataset.date = dataDate;
+      if (dataSession) b.dataset.session = dataSession;
+      const h = availHint(keys);
+      if (h.kind) b.classList.add(h.kind);
+      b.innerHTML = `<span>${main}</span>` + (h.text ? `<span class="sp-sub">${h.text}</span>` : '');
+      if (h.kind === 'out' && !on) { b.disabled = true; b.title = 'Sold out'; }
+      else b.addEventListener('click', () => { userPickedShow = true; onClick(); });
+      return b;
+    }
+
+    function render() {
+      const cur = splitSession(selectedSessionDate);
+      wrap.innerHTML = '';
+
+      if (dates.length > 1) {
+        const lbl = document.createElement('div');
+        lbl.className = 'sp-label';
+        lbl.innerHTML = 'SELECT DATE<small>ရက်စွဲ ရွေးပါ</small>';
+        const row = document.createElement('div');
+        row.className = 'sp-row';
+        dates.forEach(d => {
+          const one = byDate[d].length === 1 ? splitSession(byDate[d][0]).time : '';
+          row.appendChild(pill({
+            main: formatShortDate(d) + (one ? ` · ${formatTimeLabel(one)}` : ''),
+            keys: byDate[d], on: d === cur.date, dataDate: d,
+            dataSession: byDate[d].length === 1 ? byDate[d][0] : '',
+            onClick: () => { if (d !== cur.date) switchTo(byDate[d].find(k => !showAvail[k] || showAvail[k].left > 0) || byDate[d][0]); }
+          }));
+        });
+        wrap.appendChild(lbl); wrap.appendChild(row);
+      }
+
+      const todays = byDate[cur.date] || [];
+      if (todays.length > 1) {
+        const lbl = document.createElement('div');
+        lbl.className = 'sp-label';
+        lbl.innerHTML = (dates.length > 1 ? 'SELECT TIME' : `${formatShortDate(cur.date).toUpperCase()} — SELECT TIME`) + '<small>အချိန် ရွေးပါ</small>';
+        const row = document.createElement('div');
+        row.className = 'sp-row';
+        todays.forEach(k => row.appendChild(pill({
+          main: formatTimeLabel(splitSession(k).time) || 'Show',
+          keys: [k], on: k === selectedSessionDate, dataSession: k,
+          onClick: () => switchTo(k)
+        })));
+        wrap.appendChild(lbl); wrap.appendChild(row);
+      }
+      updateShowSummary();
+    }
+
+    rerenderPicker = render;
+    pickerSwitchTo = switchTo;
+    render();
   }
 
   // ==========================================================
@@ -483,6 +716,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         updateSeatCountsUI();
         buildSeatMap();
+        refreshShowAvailability();
       })
       .catch(err => {
         console.error('Failed to load booked seats:', err);
@@ -711,7 +945,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!data) {
           setBookingStatus('❌ Something went wrong. Please try again.', 'error');
           submitBtn.disabled    = false;
-          submitBtn.textContent = 'Confirm Booking';
+          submitBtn.textContent = idleSubmitLabel();
           return;
         }
 
@@ -719,7 +953,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const taken = (data.conflictSeats || []).join(', ');
           setBookingStatus(`❌ These seats were just booked: ${taken}. Please choose others.`, 'error');
           submitBtn.disabled    = false;
-          submitBtn.textContent = 'Confirm Booking';
+          submitBtn.textContent = idleSubmitLabel();
           selectedSeats.clear();
           selectedSeatsInput.value = '';
           bookingForm.reset();
@@ -742,7 +976,7 @@ document.addEventListener('DOMContentLoaded', () => {
           setBookingStatus(
             `<div style="margin-bottom:10px;"><b>ဤစာကိုပြီးဆုံးအောင်အရင်ဖတ်ပေးပါ။ </b><br>` +
             `Booking လက်ခံရှိပါသည်။ Email စစ်ဆေးပါ။<br>` +
-            (selectedSessionDate ? `<div style="text-align:center;margin:6px 0 12px;"><span style="display:inline-block;background:rgba(201,162,39,0.12);color:#c9a227;border:1px solid #c9a227;border-radius:6px;padding:5px 14px;font-size:0.85rem;font-weight:600;">&#128197; ${formatDateLabel(selectedSessionDate)}</span></div>` : '') +
+            (selectedSessionDate ? `<div style="text-align:center;margin:6px 0 12px;"><span style="display:inline-block;background:rgba(201,162,39,0.12);color:#c9a227;border:1px solid #c9a227;border-radius:6px;padding:5px 14px;font-size:0.85rem;font-weight:600;">&#128197; ${formatSessionLabel(selectedSessionDate)}</span></div>` : '') +
             `<div style="text-align:center;margin-bottom:12px;">` +
             `<div style="display:inline-block;position:relative;">` +
             `<div id="${qrId}" style="width:220px;height:220px;margin:0 auto;background:#fff;border-radius:8px;padding:10px;display:flex;align-items:center;justify-content:center;"></div>` +
@@ -787,20 +1021,20 @@ document.addEventListener('DOMContentLoaded', () => {
           document.getElementById('totalPriceLabel').textContent = '$0';
           bookingForm.reset();
           submitBtn.disabled    = false;
-          submitBtn.textContent = 'Confirm Booking';
+          submitBtn.textContent = idleSubmitLabel();
           loadSeatMap();
           return;
         }
 
         setBookingStatus(data.error || '❌ Booking failed. Please try again.', 'error');
         submitBtn.disabled    = false;
-        submitBtn.textContent = 'Confirm Booking';
+        submitBtn.textContent = idleSubmitLabel();
       })
       .catch(err => {
         console.error('Booking error:', err);
         setBookingStatus('Network error. Please try again.', 'error');
         submitBtn.disabled    = false;
-        submitBtn.textContent = 'Confirm Booking';
+        submitBtn.textContent = idleSubmitLabel();
       });
   });
 

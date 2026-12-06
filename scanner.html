@@ -764,6 +764,11 @@
       playFailure();
     }
 
+    // Multi-show events: show which date/time this ticket is for
+    if (data.show) {
+      rSeat.textContent = (rSeat.textContent ? rSeat.textContent + '  ·  ' : '') + data.show;
+    }
+
     // Auto-dismiss after 5s
     let secs = 5;
     rTimer.textContent = `Auto-close in ${secs}s`;

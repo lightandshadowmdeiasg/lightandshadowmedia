@@ -136,6 +136,9 @@
     .md-row .md-num{font-size:.72rem;color:var(--gold);font-weight:700}
     .md-row input{border:none!important;background:transparent!important;padding:5px 4px!important}
     .md-row button{background:none;border:none;color:#f87171;cursor:pointer;font-size:1rem;padding:0 4px}
+    .md-list{flex-direction:column;align-items:flex-start}
+    .md-row .md-time{width:120px}
+    .md-actions{display:flex;flex-wrap:wrap;gap:8px}
     .btn-add-date{margin-top:8px;width:fit-content;background:transparent;border:1px dashed rgba(201,162,39,.5);color:var(--gold);border-radius:7px;padding:7px 14px;font-size:.8rem;font-weight:600;cursor:pointer}
     .form-actions{display:flex;gap:8px}
     .btn-save{padding:10px 24px;background:var(--gold);color:#000;border:none;border-radius:7px;font-size:.85rem;font-weight:700;cursor:pointer}
@@ -301,15 +304,18 @@
         <div class="form-section">Schedule</div>
         <div class="form-group full"><label>Event Dates</label>
           <div class="date-mode">
-            <label class="dm-opt"><input type="radio" name="f_dm" value="single" checked onchange="setDateMode('f','single')"><span>Single date</span></label>
-            <label class="dm-opt"><input type="radio" name="f_dm" value="multi" onchange="setDateMode('f','multi')"><span>Multiple dates</span></label>
+            <label class="dm-opt"><input type="radio" name="f_dm" value="single" checked onchange="setDateMode('f','single')"><span>Single show</span></label>
+            <label class="dm-opt"><input type="radio" name="f_dm" value="multi" onchange="setDateMode('f','multi')"><span>Multiple dates / times</span></label>
           </div>
         </div>
         <div class="form-group" id="f_single_wrap"><label>Date</label><input id="f_date" type="date"></div>
-        <div class="form-group full" id="f_multi_wrap" style="display:none"><label>Show Dates</label>
+        <div class="form-group full" id="f_multi_wrap" style="display:none"><label>Shows</label>
           <div class="md-list" id="f_md_list"></div>
-          <button type="button" class="btn-add-date" onclick="addDateRow('f')">+ Add another date</button>
-          <span class="form-hint">Each date has its own seats. Customers choose the date on the booking page.</span>
+          <div class="md-actions">
+            <button type="button" class="btn-add-date" onclick="addShowSameDay('f')">+ Add another time (same day)</button>
+            <button type="button" class="btn-add-date" onclick="addDateRow('f')">+ Add another date</button>
+          </div>
+          <span class="form-hint">Each show (date + time) has its own seats. Customers pick the date, then the time, on the booking page. Time is optional when a day has only one show.</span>
         </div>
 
         <div class="form-section">Venue &amp; Tickets</div>
@@ -352,15 +358,18 @@
         <div class="form-section">Schedule</div>
         <div class="form-group full"><label>Event Dates</label>
           <div class="date-mode">
-            <label class="dm-opt"><input type="radio" name="ef_dm" value="single" checked onchange="setDateMode('ef','single')"><span>Single date</span></label>
-            <label class="dm-opt"><input type="radio" name="ef_dm" value="multi" onchange="setDateMode('ef','multi')"><span>Multiple dates</span></label>
+            <label class="dm-opt"><input type="radio" name="ef_dm" value="single" checked onchange="setDateMode('ef','single')"><span>Single show</span></label>
+            <label class="dm-opt"><input type="radio" name="ef_dm" value="multi" onchange="setDateMode('ef','multi')"><span>Multiple dates / times</span></label>
           </div>
         </div>
         <div class="form-group" id="ef_single_wrap"><label>Date</label><input id="ef_date" type="date"></div>
-        <div class="form-group full" id="ef_multi_wrap" style="display:none"><label>Show Dates</label>
+        <div class="form-group full" id="ef_multi_wrap" style="display:none"><label>Shows</label>
           <div class="md-list" id="ef_md_list"></div>
-          <button type="button" class="btn-add-date" onclick="addDateRow('ef')">+ Add another date</button>
-          <span class="form-hint">Each date has its own seats. Customers choose the date on the booking page.</span>
+          <div class="md-actions">
+            <button type="button" class="btn-add-date" onclick="addShowSameDay('ef')">+ Add another time (same day)</button>
+            <button type="button" class="btn-add-date" onclick="addDateRow('ef')">+ Add another date</button>
+          </div>
+          <span class="form-hint">Each show (date + time) has its own seats. Customers pick the date, then the time, on the booking page. Time is optional when a day has only one show.</span>
         </div>
 
         <div class="form-section">Venue &amp; Tickets</div>
@@ -720,33 +729,53 @@ function setDateMode(px, mode){
   }
 }
 function renumberDates(px){
-  document.querySelectorAll(`#${px}_md_list .md-row`).forEach((r,i)=>{ r.querySelector('.md-num').textContent='Day '+(i+1); });
+  document.querySelectorAll(`#${px}_md_list .md-row`).forEach((r,i)=>{ r.querySelector('.md-num').textContent='Show '+(i+1); });
 }
-function addDateRow(px, val){
+function addDateRow(px, val, time){
   const list=document.getElementById(px+'_md_list');
   const row=document.createElement('div'); row.className='md-row';
-  row.innerHTML='<span class="md-num"></span><input type="date" class="md-input"><button type="button" title="Remove">&#x2715;</button>';
-  row.querySelector('input').value = val||'';
+  row.innerHTML='<span class="md-num"></span><input type="date" class="md-input"><input type="time" class="md-time" title="Start time (optional)"><button type="button" title="Remove">&#x2715;</button>';
+  row.querySelector('.md-input').value = val||'';
+  row.querySelector('.md-time').value  = time||'';
   row.querySelector('button').onclick=()=>{ row.remove(); renumberDates(px); };
   list.appendChild(row); renumberDates(px);
+  return row;
+}
+// New row on the same date as the last show, time left blank to fill in
+function addShowSameDay(px){
+  const rows=[...document.querySelectorAll(`#${px}_md_list .md-row`)];
+  const last=rows[rows.length-1];
+  const d = last ? last.querySelector('.md-input').value : '';
+  const r = addDateRow(px, d, '');
+  r.querySelector(d ? '.md-time' : '.md-input').focus();
 }
 // Returns {date, dates} for the payload, or {error}
 function readDates(px){
   const multi = document.querySelector(`input[name="${px}_dm"][value="multi"]`).checked;
   if(!multi) return { date: document.getElementById(px+'_date').value, dates: '' };
-  const vals=[...document.querySelectorAll(`#${px}_md_list .md-input`)].map(i=>i.value).filter(Boolean);
-  const uniq=[...new Set(vals)].sort();
-  if(uniq.length<2) return { error: 'Multiple dates: please pick at least 2 different dates.' };
-  return { date: uniq[0], dates: uniq.join(', ') };
+  const shows=[...document.querySelectorAll(`#${px}_md_list .md-row`)]
+    .map(r=>({ d:r.querySelector('.md-input').value, t:r.querySelector('.md-time').value }))
+    .filter(x=>x.d || x.t);
+  if(shows.some(x=>!x.d)) return { error: 'Every show needs a date.' };
+  const perDay={}; shows.forEach(x=>{ perDay[x.d]=(perDay[x.d]||0)+1; });
+  const noTime=shows.find(x=>perDay[x.d]>1 && !x.t);
+  if(noTime) return { error: `${noTime.d} has more than one show — please give each one a time.` };
+  const keys=shows.map(x=> x.t ? `${x.d} ${x.t}` : x.d);
+  if(new Set(keys).size!==keys.length) return { error: 'Two shows have the same date and time.' };
+  if(keys.length<2) return { error: 'Multiple shows: please add at least 2 shows (dates or times).' };
+  keys.sort();
+  return { date: keys[0].slice(0,10), dates: keys.join(', ') };
 }
-// Fill the control from sheet values
+// Fill the control from sheet values ("2026-12-19 15:00, 2026-12-20")
 function loadDates(px, date, datesStr){
   document.getElementById(px+'_md_list').innerHTML='';
-  const toIso=d=>{ d=String(d||'').trim(); let m=d.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/); return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:d; };
-  const list=String(datesStr||'').split(/[|,;]/).map(toIso).filter(Boolean);
-  document.getElementById(px+'_date').value = toIso(date) || list[0] || '';
-  if(list.length>=2){ list.forEach(d=>addDateRow(px,d)); setDateMode(px,'multi'); }
-  else setDateMode(px,'single');
+  const toIso=d=>{ d=String(d||'').trim(); const m=d.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(.*)$/); return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}${m[4]}`:d; };
+  const list=String(datesStr||'').split(/[|,;]/).map(toIso).map(x=>x.trim()).filter(Boolean);
+  document.getElementById(px+'_date').value = toIso(date).slice(0,10) || (list[0]||'').slice(0,10);
+  if(list.length>=2){
+    list.forEach(k=>{ const m=k.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?/); addDateRow(px, m?m[1]:k, m&&m[2]?m[2].padStart(5,'0'):''); });
+    setDateMode(px,'multi');
+  } else setDateMode(px,'single');
 }
 
 function openEdit(id){
